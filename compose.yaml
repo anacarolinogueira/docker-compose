@@ -1,0 +1,52 @@
+services:
+  db:
+    # imagem oficial do PostgreSQL 16
+    image: postgres:16-alpine
+    # environment: variáveis que criam o banco, o usuário e a senha na primeira inicialização
+    environment:
+      POSTGRES_DB: aula05
+      POSTGRES_USER: aluno
+      POSTGRES_PASSWORD: senha_aula
+    # volumes: guardam os dados fora do container e montam arquivos dentro dele
+    volumes:
+      # volume nomeado: mantém os dados após down/up (persistência)
+      - dados_postgres:/var/lib/postgresql/data
+      # monta o script SQL que cria a tabela e os 2 produtos iniciais (somente leitura)
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    # healthcheck: testa periodicamente se o PostgreSQL já aceita conexões
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aluno -d aula05"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    # build: constrói a imagem a partir do Dockerfile da pasta ./backend
+    build: ./backend
+    # environment: dados de conexão que o app.py lê; DB_HOST=db é o nome do serviço do banco
+    environment:
+      DB_HOST: db
+      DB_NAME: aula05
+      DB_USER: aluno
+      DB_PASSWORD: senha_aula
+    # depends_on: define a ordem de início dos serviços
+    depends_on:
+      db:
+        # só inicia o backend depois que o db estiver saudável (healthy)
+        condition: service_healthy
+
+  frontend:
+    # build: constrói a imagem Nginx com index.html, app.js e nginx.conf
+    build: ./frontend
+    # ports: publica porta_do_computador:porta_do_container
+    ports:
+      # alterado de 8080 para 8081: acesso em http://localhost:8081
+      - "8081:80"
+    # depends_on: inicia o frontend depois do backend
+    depends_on:
+      - backend
+
+volumes:
+  # declara o volume nomeado usado pelo db
+  dados_postgres:
